@@ -1,0 +1,15 @@
+FICTIONAL RESUME - IMPORT TEST ONLY
+
+Name: Sample Candidate
+
+Summary
+Software engineering student practicing web development through personal projects.
+
+Skills
+JavaScript, TypeScript, React, Node.js, REST APIs, SQL, PostgreSQL, Git, Docker.
+
+Example project
+Built a small task tracker with a React interface and a Node.js REST API.
+Stored tasks in PostgreSQL, tracked changes with Git, and packaged the app with Docker.
+
+This document contains fictional test content. It is not a record of your skills or experience.

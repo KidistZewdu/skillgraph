@@ -1,0 +1,78 @@
+import type { PortfolioProject } from '../types'
+
+/** Example recommended portfolio projects */
+export const PORTFOLIO_PROJECTS: PortfolioProject[] = [
+  {
+    id: 'proj-1',
+    careerId: 'frontend-developer',
+    title: 'Personal Finance Dashboard',
+    description:
+      'SPA with charts, filters, and dark mode. Demonstrates React state, accessibility, and Tailwind polish.',
+    difficulty: 'intermediate',
+    relatedSkillIds: ['react', 'typescript', 'tailwind'],
+    tags: ['React', 'Charts', 'UX'],
+  },
+  {
+    id: 'proj-2',
+    careerId: 'backend-developer',
+    title: 'Task Queue API',
+    description: 'REST API with job statuses, webhooks, and PostgreSQL persistence.',
+    difficulty: 'intermediate',
+    relatedSkillIds: ['node', 'postgres', 'rest-api'],
+    tags: ['API', 'PostgreSQL'],
+  },
+  {
+    id: 'proj-3',
+    careerId: 'full-stack-developer',
+    title: 'Team Wiki with Auth',
+    description: 'Markdown wiki, role-based access, and full-stack deployment.',
+    difficulty: 'advanced',
+    relatedSkillIds: ['react', 'node', 'sql', 'docker'],
+    tags: ['Full-Stack', 'Auth'],
+  },
+  {
+    id: 'proj-4',
+    careerId: 'cybersecurity-analyst',
+    title: 'Home Lab SIEM Mini',
+    description: 'Ingest sample logs, write detection rules, and document response steps.',
+    difficulty: 'intermediate',
+    relatedSkillIds: ['siem', 'linux', 'networking'],
+    tags: ['Blue Team', 'Logs'],
+  },
+  {
+    id: 'proj-5',
+    careerId: 'cloud-engineer',
+    title: 'Serverless Image Pipeline',
+    description: 'S3 upload triggers, Lambda processing, and CDN delivery.',
+    difficulty: 'advanced',
+    relatedSkillIds: ['aws', 'terraform'],
+    tags: ['Serverless', 'IaC'],
+  },
+  {
+    id: 'proj-6',
+    careerId: 'ai-ml-engineer',
+    title: 'Sentiment Classifier API',
+    description: 'Train a model, expose inference API, and ship a simple React demo client.',
+    difficulty: 'intermediate',
+    relatedSkillIds: ['python', 'ml-fundamentals', 'nlp'],
+    tags: ['ML', 'API'],
+  },
+  {
+    id: 'proj-7',
+    careerId: 'devops-engineer',
+    title: 'GitOps Microservice Demo',
+    description: 'Helm chart, progressive rollout, and observability dashboards.',
+    difficulty: 'advanced',
+    relatedSkillIds: ['kubernetes', 'cicd', 'docker'],
+    tags: ['K8s', 'GitOps'],
+  },
+  {
+    id: 'proj-8',
+    careerId: 'frontend-developer',
+    title: 'Component Library Starter',
+    description: 'Documented UI kit with Storybook-style examples (static demo).',
+    difficulty: 'beginner',
+    relatedSkillIds: ['html-css', 'javascript', 'accessibility'],
+    tags: ['Design System'],
+  },
+]
