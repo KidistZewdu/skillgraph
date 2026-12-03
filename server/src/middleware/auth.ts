@@ -34,3 +34,27 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   }
   next()
 }
+
+/** Reject an old tab's state when its session cookie now belongs to another user. */
+export function requireAccountContext(req: Request, res: Response, next: NextFunction) {
+  const expectedUserId = req.get('X-SkillGraph-User-Id')
+  if (!expectedUserId) {
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      next()
+      return
+    }
+    res.status(428).json({
+      code: 'ACCOUNT_CONTEXT_REQUIRED',
+      error: 'Reload SkillGraph before saving account data.',
+    })
+    return
+  }
+  if (expectedUserId !== req.user?.id) {
+    res.status(409).json({
+      code: 'ACCOUNT_CHANGED',
+      error: 'The signed-in account changed. Reload SkillGraph to continue.',
+    })
+    return
+  }
+  next()
+}

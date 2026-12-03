@@ -79,11 +79,14 @@ export function Settings() {
     input.click()
   }
 
-  const clearData = () => {
+  const clearData = async () => {
     if (window.confirm('Reset SkillGraph data in this browser and SQLite workspace?')) {
-      localStorage.removeItem('skillgraph-m1-state')
-      resetToSampleData()
-      window.location.reload()
+      try {
+        await resetToSampleData()
+        window.location.reload()
+      } catch (err) {
+        setImportError(err instanceof Error ? err.message : 'Could not reset the workspace.')
+      }
     }
   }
 

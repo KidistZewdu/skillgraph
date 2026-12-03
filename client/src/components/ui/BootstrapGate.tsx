@@ -10,7 +10,7 @@ export function BootstrapGate() {
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-50 text-slate-600 dark:bg-slate-950 dark:text-slate-300">
         <Loader2 className="h-8 w-8 animate-spin text-brand-600" aria-hidden />
         <p className="text-sm font-medium">Loading your workspace…</p>
-        <p className="text-xs text-slate-400">Merging browser data with your account when needed</p>
+        <p className="text-xs text-slate-400">Restoring your saved workspace</p>
       </div>
     )
   }

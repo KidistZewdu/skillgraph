@@ -1,4 +1,4 @@
-const LAST_USER_KEY = 'skillgraph-last-synced-user-id'
+export const LAST_USER_KEY = 'skillgraph-last-synced-user-id'
 
 export function getLastSyncedUserId(): string | null {
   try {
@@ -23,11 +23,20 @@ export function isAccountSwitch(targetUserId: string): boolean {
   return Boolean(last && last !== targetUserId)
 }
 
-/**
- * Merge guest/local data into an account only for first registration or the same user re-opening the app.
- */
-export function shouldMergeLocalOnAuth(targetUserId: string): boolean {
+/** Only an explicitly owned cache may restore changes to a returning account. */
+export function shouldMergeLocalOnAuth(
+  targetUserId: string,
+  cacheOwnerUserId?: string | null,
+): boolean {
+  if (cacheOwnerUserId !== targetUserId) return false
   const last = getLastSyncedUserId()
-  if (!last) return true
-  return last === targetUserId
+  return !last || last === targetUserId
+}
+
+/** undefined means inspect the cache before session discovery; null means guest. */
+export function canUseCache(
+  cacheOwnerUserId: string | null | undefined,
+  actingUserId: string | null | undefined,
+): boolean {
+  return actingUserId === undefined || (cacheOwnerUserId ?? null) === actingUserId
 }

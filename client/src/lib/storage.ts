@@ -1,6 +1,7 @@
 import { DEFAULT_CAREER_CHECKLISTS } from '../data/careers'
 import { SAMPLE_PROFILE } from '../data/sampleProfile'
 import type { AppPersistedState, CareerId } from '../types'
+import { canUseCache } from './accountSession'
 
 const STORAGE_KEY = 'skillgraph-m1-state'
 const STORAGE_VERSION = 2
@@ -17,6 +18,7 @@ export interface LocalPersisted {
   state: AppPersistedState
   updatedAt: string
   fromLocalStorage: boolean
+  ownerUserId?: string | null
 }
 
 export const DEFAULT_STATE: AppPersistedState = {
@@ -41,6 +43,7 @@ function readEnvelope(raw: unknown): LocalPersisted | null {
     state: { ...DEFAULT_STATE, ...envelope.state },
     updatedAt: envelope.updatedAt ?? new Date(0).toISOString(),
     fromLocalStorage: true,
+    ownerUserId: envelope.ownerUserId ?? null,
   }
 }
 
@@ -62,12 +65,7 @@ export function loadPersisted(actingUserId?: string | null): LocalPersisted {
     const envelope = readEnvelope(parsed)
     if (envelope) {
       const raw = parsed as Partial<StoredEnvelope>
-      const owner = raw.ownerUserId ?? undefined
-      if (
-        actingUserId &&
-        owner &&
-        owner !== actingUserId
-      ) {
+      if (!canUseCache(raw.ownerUserId, actingUserId)) {
         return {
           state: { ...DEFAULT_STATE },
           updatedAt: new Date(0).toISOString(),

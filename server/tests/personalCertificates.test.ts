@@ -73,11 +73,11 @@ describe('personal certificates persistence', () => {
 
   it('isolates personal certificates between authenticated users', async () => {
     const a1 = request.agent(app)
-    await a1.post('/api/v1/auth/register').send({
+    const reg1 = await a1.post('/api/v1/auth/register').send({
       email: 'cert-user1@example.com',
       password: 'password11',
     })
-    await a1.put('/api/v1/auth/me/state').send({
+    await a1.put('/api/v1/auth/me/state').set('X-SkillGraph-User-Id', reg1.body.user.id).send({
       ...DEFAULT_STATE,
       personalCertificates: [
         {
@@ -89,11 +89,11 @@ describe('personal certificates persistence', () => {
     })
 
     const a2 = request.agent(app)
-    await a2.post('/api/v1/auth/register').send({
+    const reg2 = await a2.post('/api/v1/auth/register').send({
       email: 'cert-user2@example.com',
       password: 'password22',
     })
-    await a2.put('/api/v1/auth/me/state').send({
+    await a2.put('/api/v1/auth/me/state').set('X-SkillGraph-User-Id', reg2.body.user.id).send({
       ...DEFAULT_STATE,
       personalCertificates: [
         {

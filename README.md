@@ -23,7 +23,7 @@ Career development platform: React client, Node.js API, SQLite, and accounts wit
 - Gap analysis, curated project briefs, certificates, charts
 - Guest workspace or **register / sign in** — progress in SQLite per account
 - Browser `localStorage` cache + API sync (existing `completedTaskIds` preserved)
-- **Account switching** — logout clears the signed-in user cache; login does not merge stale browser payloads server-side; client only merges local data for the same returning user or new registration
+- **Account switching** — sign-in loads the saved account workspace without importing guest data. Browser caches are scoped to their owner; only a newer cache explicitly owned by the same account can restore offline edits. Other tabs reload when the account changes, and the API rejects saves from tabs displaying a different account.
 
 **Not included:** AI recommendations, automated CV scoring beyond keyword rules.
 
@@ -123,6 +123,8 @@ Split deploy: `set VITE_API_URL=http://localhost:3001` before `npm run build`.
 - Résumé skill suggestions use **rule-based** phrase matching only
 
 ## API (summary)
+
+Account state reads can send `X-SkillGraph-User-Id` to verify the active session. Writes to `/api/v1/auth/me/state` and `/api/v1/auth/me/migrate` require that header to match the signed-in user. Missing context returns 428; a changed account returns 409 without writing data. Guest progress migrates during new registration, not when signing into an existing account.
 
 | Method | Path |
 |--------|------|

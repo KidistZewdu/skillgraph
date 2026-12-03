@@ -1,6 +1,6 @@
 import type { AppPersistedState } from '../types'
 
-const API_BASE = (import.meta.env.VITE_API_URL as string | undefined) ?? ''
+const API_BASE = (import.meta.env?.VITE_API_URL as string | undefined) ?? ''
 
 export interface AuthUser {
   id: string
@@ -21,9 +21,14 @@ const fetchOpts: RequestInit = {
   credentials: 'include',
 }
 
-async function parseJson<T>(res: Response): Promise<T> {
+export class AccountSessionError extends Error {}
+
+async function parseJson<T>(res: Response, accountRequest = false): Promise<T> {
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string }
+    const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string }
+    if (accountRequest && (res.status === 401 || body.code === 'ACCOUNT_CHANGED' || body.code === 'ACCOUNT_CONTEXT_REQUIRED')) {
+      throw new AccountSessionError(body.error ?? 'The signed-in account changed.')
+    }
     throw new Error(body.error ?? `API error ${res.status}`)
   }
   return res.json() as Promise<T>
@@ -73,30 +78,33 @@ export async function logoutAccount(): Promise<void> {
   if (!res.ok) throw new Error('Logout failed')
 }
 
-export async function fetchMyState(): Promise<StateResponse | null> {
-  const res = await fetch(`${API_BASE}/api/v1/auth/me/state`, fetchOpts)
+export async function fetchMyState(userId: string): Promise<StateResponse | null> {
+  const res = await fetch(`${API_BASE}/api/v1/auth/me/state`, {
+    ...fetchOpts,
+    headers: { 'X-SkillGraph-User-Id': userId },
+  })
   if (res.status === 404) return null
-  return parseJson<StateResponse>(res)
+  return parseJson<StateResponse>(res, true)
 }
 
-export async function putMyState(state: AppPersistedState): Promise<StateResponse> {
+export async function putMyState(state: AppPersistedState, userId: string): Promise<StateResponse> {
   const res = await fetch(`${API_BASE}/api/v1/auth/me/state`, {
     ...fetchOpts,
     method: 'PUT',
-    headers: jsonHeaders,
+    headers: { ...jsonHeaders, 'X-SkillGraph-User-Id': userId },
     body: JSON.stringify(state),
   })
-  return parseJson<StateResponse>(res)
+  return parseJson<StateResponse>(res, true)
 }
 
-export async function migrateMyState(state: AppPersistedState): Promise<StateResponse> {
+export async function migrateMyState(state: AppPersistedState, userId: string): Promise<StateResponse> {
   const res = await fetch(`${API_BASE}/api/v1/auth/me/migrate`, {
     ...fetchOpts,
     method: 'POST',
-    headers: jsonHeaders,
+    headers: { ...jsonHeaders, 'X-SkillGraph-User-Id': userId },
     body: JSON.stringify({ state }),
   })
-  return parseJson<StateResponse>(res)
+  return parseJson<StateResponse>(res, true)
 }
 
 export async function fetchWorkspaceState(clientId: string): Promise<StateResponse | null> {

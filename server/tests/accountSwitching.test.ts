@@ -43,7 +43,7 @@ describe('account switching (isolated DB)', () => {
     })
     expect(regA.status).toBe(201)
 
-    await agentA.put('/api/v1/auth/me/state').send({
+    await agentA.put('/api/v1/auth/me/state').set('X-SkillGraph-User-Id', regA.body.user.id).send({
       ...DEFAULT_STATE,
       profile: { ...DEFAULT_STATE.profile, name: accountA.profileName },
       userSkills: [accountA.skill],
@@ -61,12 +61,12 @@ describe('account switching (isolated DB)', () => {
     })
 
     const agentB = request.agent(app)
-    await agentB.post('/api/v1/auth/register').send({
+    const regB = await agentB.post('/api/v1/auth/register').send({
       email: accountB.email,
       password: accountB.password,
       displayName: 'Temp B',
     })
-    await agentB.put('/api/v1/auth/me/state').send({
+    await agentB.put('/api/v1/auth/me/state').set('X-SkillGraph-User-Id', regB.body.user.id).send({
       ...DEFAULT_STATE,
       profile: { ...DEFAULT_STATE.profile, name: accountB.profileName },
       userSkills: [accountB.skill],
@@ -111,11 +111,11 @@ describe('account switching (isolated DB)', () => {
 
   it('Account A and B remain isolated after sequential logins', async () => {
     const agentA = request.agent(app)
-    await agentA.post('/api/v1/auth/register').send({
+    const regA = await agentA.post('/api/v1/auth/register').send({
       email: accountA.email,
       password: accountA.password,
     })
-    await agentA.put('/api/v1/auth/me/state').send({
+    await agentA.put('/api/v1/auth/me/state').set('X-SkillGraph-User-Id', regA.body.user.id).send({
       ...DEFAULT_STATE,
       profile: { ...DEFAULT_STATE.profile, name: accountA.profileName },
       userSkills: ['rust'],
@@ -123,11 +123,11 @@ describe('account switching (isolated DB)', () => {
     })
 
     const agentB = request.agent(app)
-    await agentB.post('/api/v1/auth/register').send({
+    const regB = await agentB.post('/api/v1/auth/register').send({
       email: accountB.email,
       password: accountB.password,
     })
-    await agentB.put('/api/v1/auth/me/state').send({
+    await agentB.put('/api/v1/auth/me/state').set('X-SkillGraph-User-Id', regB.body.user.id).send({
       ...DEFAULT_STATE,
       profile: { ...DEFAULT_STATE.profile, name: accountB.profileName },
       userSkills: ['go'],

@@ -24,7 +24,7 @@ import {
   saveState,
 } from '../lib/storage'
 import {
-  isAccountSwitch,
+  LAST_USER_KEY,
   setLastSyncedUserId,
   shouldMergeLocalOnAuth,
 } from '../lib/accountSession'
@@ -37,11 +37,11 @@ import {
   fetchWorkspaceState,
   loginAccount,
   logoutAccount,
-  migrateMyState,
   migrateWorkspaceState,
   putMyState,
   putWorkspaceState,
   registerAccount,
+  AccountSessionError,
   type AuthUser,
 } from '../lib/api'
 
@@ -68,7 +68,7 @@ interface AppContextValue {
   toggleCertificateEarned: (certId: string) => void
   setTheme: (theme: ThemeMode) => void
   setSidebarCollapsed: (collapsed: boolean) => void
-  resetToSampleData: () => void
+  resetToSampleData: () => Promise<void>
   applyResumeSkills: (skillIds: string[]) => void
   updateProjectTrack: (
     projectId: string,
@@ -113,70 +113,99 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [authError, setAuthError] = useState<string | null>(null)
   const skipNextSync = useRef(true)
   const userRef = useRef<AuthUser | null>(null)
+  const sessionVersion = useRef(0)
+  const syncSequence = useRef(0)
+  const reloading = useRef(false)
+
+  const reloadForAccountChange = useCallback(() => {
+    if (reloading.current) return
+    reloading.current = true
+    sessionVersion.current += 1
+    skipNextSync.current = true
+    setHydrated(false)
+    window.location.reload()
+  }, [])
 
   useEffect(() => {
-    userRef.current = user
-  }, [user])
+    const changedInAnotherTab = (event: StorageEvent) => {
+      if (event.key === LAST_USER_KEY && event.newValue !== (userRef.current?.id ?? null)) {
+        reloadForAccountChange()
+      }
+    }
+    const verifySession = async () => {
+      if (!hydrated || reloading.current) return
+      const version = sessionVersion.current
+      try {
+        const current = await fetchAuthMe()
+        if (version === sessionVersion.current && (current.user?.id ?? null) !== (userRef.current?.id ?? null)) {
+          reloadForAccountChange()
+        }
+      } catch {
+        // The normal sync flow handles a temporarily unavailable API.
+      }
+    }
+    window.addEventListener('storage', changedInAnotherTab)
+    window.addEventListener('focus', verifySession)
+    return () => {
+      window.removeEventListener('storage', changedInAnotherTab)
+      window.removeEventListener('focus', verifySession)
+    }
+  }, [hydrated, reloadForAccountChange])
 
   useEffect(() => {
     let cancelled = false
+    const version = sessionVersion.current
+    const isCurrent = () => !cancelled && version === sessionVersion.current
 
     async function bootstrap() {
       try {
         setSyncStatus('syncing')
         const { user: sessionUser } = await fetchAuthMe()
+        if (!isCurrent()) return
+        userRef.current = sessionUser
+        setUser(sessionUser)
 
         if (sessionUser) {
-          if (!cancelled) setUser(sessionUser)
-
-          if (isAccountSwitch(sessionUser.id)) {
-            const remote = await fetchMyState()
-            if (!cancelled && remote) {
-              setState(remote.state)
-              saveState(remote.state, remote.updatedAt, sessionUser.id)
-              setLastSyncedUserId(sessionUser.id)
-            }
-          } else {
-            const local = loadPersisted(sessionUser.id)
-            let remote = await fetchMyState()
-            const mergeAllowed = shouldMergeLocalOnAuth(sessionUser.id)
-            if (
-              mergeAllowed &&
-              (local.fromLocalStorage || hasBrowserProgress(local.state) || !remote)
-            ) {
-              remote = await migrateMyState(local.state)
-            }
-            if (!cancelled && remote) {
-              setState(remote.state)
-              saveState(remote.state, remote.updatedAt, sessionUser.id)
-              setLastSyncedUserId(sessionUser.id)
-            }
+          const local = loadPersisted(sessionUser.id)
+          let remote = await fetchMyState(sessionUser.id)
+          if (!isCurrent()) return
+          const ownedCache = shouldMergeLocalOnAuth(sessionUser.id, local.ownerUserId)
+          if (ownedCache && local.fromLocalStorage && (!remote || Date.parse(local.updatedAt) > Date.parse(remote.updatedAt))) {
+            remote = await putMyState(local.state, sessionUser.id)
+          }
+          if (isCurrent() && remote) {
+            setState(remote.state)
+            saveState(remote.state, remote.updatedAt, sessionUser.id)
+            setLastSyncedUserId(sessionUser.id)
           }
         } else {
           const local = loadPersisted(null)
           const remote = await fetchWorkspaceState(clientId)
+          if (!isCurrent()) return
           if (local.fromLocalStorage || hasBrowserProgress(local.state) || !remote) {
             const merged = await migrateWorkspaceState(clientId, local.state)
-            if (!cancelled) {
+            if (isCurrent()) {
               setState(merged.state)
               saveState(merged.state, merged.updatedAt, null)
             }
-          } else if (remote && !cancelled) {
+          } else if (remote && isCurrent()) {
             setState(remote.state)
             saveState(remote.state, remote.updatedAt, null)
           }
         }
 
-        if (!cancelled) setSyncStatus('synced')
-      } catch {
-        if (!cancelled) {
-          const local = loadPersisted(userRef.current?.id)
+        if (isCurrent()) setSyncStatus('synced')
+      } catch (err) {
+        if (isCurrent() && err instanceof AccountSessionError) {
+          reloadForAccountChange()
+        } else if (isCurrent()) {
+          const local = loadPersisted(userRef.current?.id ?? null)
           setState(local.state)
           saveState(local.state, undefined, userRef.current?.id ?? null)
           setSyncStatus('offline')
         }
       } finally {
-        if (!cancelled) {
+        if (isCurrent()) {
           setHydrated(true)
           skipNextSync.current = true
         }
@@ -187,29 +216,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [clientId])
+  }, [clientId, reloadForAccountChange])
 
   useEffect(() => {
     if (!hydrated) return
-    saveState(state, undefined, userRef.current?.id ?? null)
     if (skipNextSync.current) {
       skipNextSync.current = false
       return
     }
+    const owner = userRef.current
+    const version = sessionVersion.current
+    const sequence = ++syncSequence.current
+    const isCurrent = () => version === sessionVersion.current && sequence === syncSequence.current
+    saveState(state, undefined, owner?.id ?? null)
     const timer = window.setTimeout(async () => {
+      if (!isCurrent()) return
       try {
         setSyncStatus('syncing')
-        const saved = userRef.current
-          ? await putMyState(state)
+        const saved = owner
+          ? await putMyState(state, owner.id)
           : await putWorkspaceState(clientId, state)
-        saveState(saved.state, saved.updatedAt, userRef.current?.id ?? null)
+        if (!isCurrent()) return
+        saveState(saved.state, saved.updatedAt, owner?.id ?? null)
         setSyncStatus('synced')
-      } catch {
-        setSyncStatus('offline')
+      } catch (err) {
+        if (!isCurrent()) return
+        if (err instanceof AccountSessionError) reloadForAccountChange()
+        else setSyncStatus('offline')
       }
     }, 500)
     return () => window.clearTimeout(timer)
-  }, [state, hydrated, clientId])
+  }, [state, hydrated, clientId, reloadForAccountChange])
 
   useEffect(() => {
     applyThemeClass(state.theme)
@@ -225,13 +262,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const applyAuthResponse = useCallback(
     (authUser: AuthUser, workspace: { state: AppPersistedState; updatedAt: string } | null) => {
-      setUser(authUser)
+      sessionVersion.current += 1
+      syncSequence.current += 1
       skipNextSync.current = true
+      userRef.current = authUser
+      setUser(authUser)
       setLastSyncedUserId(authUser.id)
-      if (workspace) {
-        setState(workspace.state)
-        saveState(workspace.state, workspace.updatedAt, authUser.id)
+      const next = workspace?.state ?? {
+        ...structuredClone(DEFAULT_STATE),
+        profile: { ...DEFAULT_STATE.profile, name: authUser.displayName, email: authUser.email },
       }
+      setState(next)
+      saveState(next, workspace?.updatedAt, authUser.id)
+      setHydrated(true)
+      setSyncStatus('synced')
     },
     [],
   )
@@ -239,25 +283,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const login = useCallback(
     async (email: string, password: string) => {
       setAuthError(null)
+      const version = ++sessionVersion.current
+      skipNextSync.current = true
       try {
         const res = await loginAccount({ email, password })
-        const workspace = res.state
-
-        if (isAccountSwitch(res.user.id)) {
-          applyAuthResponse(res.user, workspace)
-          return
-        }
-
-        if (shouldMergeLocalOnAuth(res.user.id)) {
-          const local = loadPersisted(res.user.id)
-          if (local.fromLocalStorage || hasBrowserProgress(local.state)) {
-            const migrated = await migrateMyState(local.state)
-            applyAuthResponse(res.user, migrated)
-            return
-          }
-        }
-
-        applyAuthResponse(res.user, workspace)
+        if (version !== sessionVersion.current) return
+        // Existing accounts always load their saved workspace, never the guest profile.
+        applyAuthResponse(res.user, res.state)
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Login failed'
         setAuthError(message)
@@ -271,6 +303,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string, displayName?: string) => {
       setAuthError(null)
       const local = loadPersisted(null)
+      const version = ++sessionVersion.current
+      skipNextSync.current = true
       try {
         const res = await registerAccount({
           email,
@@ -279,7 +313,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           anonymousClientId: clientId,
           localState: local.state,
         })
-        applyAuthResponse(res.user, res.state)
+        if (version === sessionVersion.current) applyAuthResponse(res.user, res.state)
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Registration failed'
         setAuthError(message)
@@ -290,16 +324,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
   )
 
   const logout = useCallback(async () => {
+    const version = ++sessionVersion.current
+    skipNextSync.current = true
     try {
       await logoutAccount()
     } catch {
-      // continue clearing local session
+      setAuthError('Could not sign out. Please try again when the API is available.')
+      setSyncStatus('offline')
+      return
     }
+    if (version !== sessionVersion.current) return
+    setHydrated(false)
+    userRef.current = null
     setUser(null)
     setLastSyncedUserId(null)
     skipNextSync.current = true
     try {
       const remote = await fetchWorkspaceState(clientId)
+      if (version !== sessionVersion.current) return
       if (remote) {
         setState(remote.state)
         saveState(remote.state, remote.updatedAt, null)
@@ -309,9 +351,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         saveState(guest, undefined, null)
       }
     } catch {
+      if (version !== sessionVersion.current) return
       const guest = { ...DEFAULT_STATE }
       setState(guest)
       saveState(guest, undefined, null)
+    } finally {
+      if (version === sessionVersion.current) {
+        skipNextSync.current = true
+        setHydrated(true)
+      }
     }
   }, [clientId])
 
@@ -388,14 +436,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setState((s) => ({ ...s, sidebarCollapsed: collapsed }))
   }, [])
 
-  const resetToSampleData = useCallback(() => {
-    setState({ ...DEFAULT_STATE })
-    const save = user
-      ? putMyState(DEFAULT_STATE)
-      : putWorkspaceState(clientId, DEFAULT_STATE)
-    void save.catch(() => setSyncStatus('offline'))
-  }, [clientId, user])
-
   const applyResumeSkills = useCallback((skillIds: string[]) => {
     setState((s) => ({
       ...s,
@@ -452,22 +492,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const importBackupState = useCallback(
     async (next: AppPersistedState) => {
+      const owner = userRef.current
+      const version = sessionVersion.current
+      ++syncSequence.current
       try {
         setSyncStatus('syncing')
-        const saved = userRef.current
-          ? await putMyState(next)
+        const saved = owner
+          ? await putMyState(next, owner.id)
           : await putWorkspaceState(clientId, next)
+        if (version !== sessionVersion.current) throw new AccountSessionError('The signed-in account changed.')
         skipNextSync.current = true
         setState(saved.state)
-        saveState(saved.state, saved.updatedAt, userRef.current?.id ?? null)
+        saveState(saved.state, saved.updatedAt, owner?.id ?? null)
         setSyncStatus('synced')
       } catch (err) {
+        if (err instanceof AccountSessionError) {
+          reloadForAccountChange()
+          throw err
+        }
         setSyncStatus('offline')
         const message = err instanceof Error ? err.message : 'Sync failed'
         throw new Error(message)
       }
     },
-    [clientId],
+    [clientId, reloadForAccountChange],
+  )
+
+  const resetToSampleData = useCallback(
+    () => importBackupState(structuredClone(DEFAULT_STATE)),
+    [importBackupState],
   )
 
   const updateProjectTrack = useCallback(

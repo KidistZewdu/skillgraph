@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import type { SqliteDb } from '../db/types.js'
 import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from '../config/sessionCookie.js'
-import { requireAuth } from '../middleware/auth.js'
+import { requireAccountContext, requireAuth } from '../middleware/auth.js'
 import { migrateProgressToUser } from '../services/workspaceMigration.js'
 import { createSession, deleteSession } from '../services/sessionRepository.js'
 import { authenticateUser, createUser } from '../services/userRepository.js'
@@ -80,7 +80,7 @@ export function createAuthRouter(db: SqliteDb): Router {
     res.json({ ok: true })
   })
 
-  router.get('/me/state', requireAuth, (req, res) => {
+  router.get('/me/state', requireAuth, requireAccountContext, (req, res) => {
     try {
       const data = loadState(db, req.user!.id)
       if (!data) {
@@ -93,7 +93,7 @@ export function createAuthRouter(db: SqliteDb): Router {
     }
   })
 
-  router.put('/me/state', requireAuth, (req, res) => {
+  router.put('/me/state', requireAuth, requireAccountContext, (req, res) => {
     const parsed = appStateSchema.safeParse(req.body)
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid state payload', details: parsed.error.flatten() })
@@ -107,7 +107,7 @@ export function createAuthRouter(db: SqliteDb): Router {
     }
   })
 
-  router.post('/me/migrate', requireAuth, (req, res) => {
+  router.post('/me/migrate', requireAuth, requireAccountContext, (req, res) => {
     const parsed = appStateSchema.safeParse(req.body?.state ?? req.body)
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid migration payload', details: parsed.error.flatten() })
