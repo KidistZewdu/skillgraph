@@ -42,6 +42,15 @@ skillgraph/
 └── README.md
 ```
 
+## Clone the project
+
+```cmd
+git clone https://github.com/KidistZewdu/skillgraph.git
+cd skillgraph
+```
+
+The Windows examples below use `E:\Projects\skillgraph`. If you clone elsewhere, substitute your clone path. The client and server have separate dependency installs and terminals.
+
 ## Windows CMD — development
 
 **Terminal 1 — API**
@@ -49,8 +58,10 @@ skillgraph/
 ```cmd
 E:
 cd E:\Projects\skillgraph\server
-npm install
-npm run dev
+set PORT=3001
+set CORS_ORIGIN=http://localhost:5174
+npm.cmd install
+npm.cmd run dev
 ```
 
 **Terminal 2 — Client**
@@ -58,18 +69,18 @@ npm run dev
 ```cmd
 E:
 cd E:\Projects\skillgraph\client
-npm install
-npm run dev
+npm.cmd install
+npm.cmd run dev -- --port 5174 --strictPort
 ```
 
-- UI: `http://localhost:5173`
+- UI: `http://localhost:5174`
 - API: `http://localhost:3001/api/health`
-- Register: `http://localhost:5173/register` (merges guest + browser data)
+- Register: `http://localhost:5174/register` (merges guest + browser data)
 
 Optional:
 
 ```cmd
-set CORS_ORIGIN=http://localhost:5173
+set CORS_ORIGIN=http://localhost:5174
 set SKILLGRAPH_DB_PATH=E:\Projects\skillgraph\server\data\skillgraph.db
 ```
 

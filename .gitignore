@@ -27,3 +27,6 @@ skillgraph-export.json
 .npm-cache/
 **/.tmp/
 **/*.tsbuildinfo
+
+# Local screen recordings are kept outside source uploads.
+*.mp4

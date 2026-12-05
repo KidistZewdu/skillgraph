@@ -11,7 +11,7 @@ const app = createApp(db)
 app.listen(PORT, () => {
   console.log(`SkillGraph API listening on http://localhost:${PORT}`)
   console.log(`SQLite database: ${dbPath === ':memory:' ? ':memory:' : path.resolve(dbPath)}`)
-  console.log(`Milestone 2 — auth and AI not enabled`)
+  console.log('Accounts and rule-based résumé import enabled')
 })
 
 process.on('SIGINT', () => {
